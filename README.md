@@ -86,9 +86,9 @@ data/
 
 🔹 Compile 
 ````
-g++ -std=c++17 -pthread src/*.cpp -o market-data-statistics-engine
+g++ -std=c++17 -pthread src/*.cpp -o numerical-data-statisctics-engine
 ````
 🔹 Run
 ````
-./market-data-statistics-engine
+./numerical-data-statisctics-engine
 ````
