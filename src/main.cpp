@@ -1,73 +1,64 @@
 #include <iostream>
 #include <vector>
 #include <thread>
-#include <queue>
-#include <mutex>
-#include <condition_variable>
 #include <atomic>
 #include <set>
 
-#include "price.h"
-#include "csvparser.h"
+#include "Entry.h"
+#include "entryqueue.h"
 #include "StatisticsEngine.h"
-#include "pricequeue.h"
+#include "csvparser.h"
 
 int main() {
-    std::string filename = "data/prices.csv";
-    CSVParser parser(filename);
+    CSVParser parser("data/entries.csv");
 
-    std::vector<double> allPrices;
-    double price;
-    while (parser.readNext(price)) {
-        allPrices.push_back(price);
+    std::vector<Entry> allEntries;
+    double value;
+    while (parser.readNext(value)) {
+        allEntries.emplace_back(value);
     }
 
-    std::set<StatType> stats = { StatType::MovingAverage, StatType::EMA,
-                                 StatType::Min, StatType::Max,
-                                 StatType::Volatility, StatType::RollingVolatility,
-                                 StatType::VWAP, StatType::ZScore };
+    std::set<StatType> stats = {
+        StatType::MovingAverage, StatType::EMA, StatType::Min,
+        StatType::Max, StatType::Volatility, StatType::RollingVolatility,
+        StatType::VWAP, StatType::ZScore
+    };
 
     StatisticsEngine engine(5, stats);
-    PriceQueue priceQueue;
-    std::atomic<bool> doneProducing(false);
+    EntryQueue queue;
+    std::atomic<bool> done(false);
 
+    // Consumer thread
     std::thread consumer([&]() {
-        double p;
-        while (!doneProducing || !priceQueue.empty()) {
-            if (priceQueue.pop(p)) {
-                engine.addPrice(p); 
+        Entry e(0);
+        while (!done || !queue.empty()) {
+            if (queue.pop(e)) {
+                engine.addValue(e);
             }
         }
     });
 
-    auto producer = [&](const std::vector<double>& prices) {
-        for (double p : prices) {
-            priceQueue.push(p);
-        }
-    };
-
+    // Producer threads
     size_t numThreads = std::thread::hardware_concurrency();
-    if(numThreads == 0) numThreads = 2;
-    numThreads = std::min(numThreads, allPrices.size());
-
+    if (numThreads == 0) numThreads = 2;
+    numThreads = std::min(numThreads, allEntries.size());
     std::vector<std::thread> producers;
-    size_t chunkSize = allPrices.size() / numThreads;
+    size_t chunkSize = allEntries.size() / numThreads;
 
-    for(size_t i = 0; i < numThreads; ++i) {
+    for (size_t i = 0; i < numThreads; ++i) {
         size_t start = i * chunkSize;
-        size_t end = (i == numThreads - 1) ? allPrices.size() : start + chunkSize;
+        size_t end = (i == numThreads - 1) ? allEntries.size() : start + chunkSize;
 
-        producers.emplace_back([start, end, &allPrices, &priceQueue](){
-            for(size_t j = start; j < end; ++j) {
-                priceQueue.push(allPrices[j]);
+        producers.emplace_back([start, end, &allEntries, &queue]() {
+            for (size_t j = start; j < end; ++j) {
+                queue.push(allEntries[j]);
             }
         });
     }
 
-    for(auto& t : producers) t.join();
-    doneProducing = true;
-
-    priceQueue.setDone();
+    for (auto& t : producers) t.join();
+    done = true;
+    queue.setDone();
     consumer.join();
 
     std::cout << "Moving Average: " << engine.getStatistic(StatType::MovingAverage) << "\n";
@@ -81,4 +72,3 @@ int main() {
 
     return 0;
 }
-

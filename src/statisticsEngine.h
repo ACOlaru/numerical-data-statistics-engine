@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <mutex>   
 #include <atomic>  
+#include "Entry.h"
 
 enum class StatType {
     MovingAverage,
@@ -45,12 +46,11 @@ private:
     mutable std::mutex mtx_;
     void updateSlidingMinMax(double price, bool windowFull, double leaving);
     void updateResults();
-
 public:
     StatisticsEngine(size_t window_size,
                      const std::set<StatType>& stats_to_compute);
 
-    void addPrice(double price);                
+    void addValue(const Entry& entry);                
     double getStatistic(StatType type) const;  
     void reset();                              
 };

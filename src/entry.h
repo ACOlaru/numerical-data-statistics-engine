@@ -1,12 +1,12 @@
-#ifndef PRICE_H
-#define PRICE_H
+#ifndef ENTRY_H
+#define ENTRY_H
 
-class Price {
+class Entry {
 private:
     double value_;
 
 public:
-    Price(double value) : value_(value) {};
+    Entry(double value) : value_(value) {};
 
     double value() const {return value_;}
 };

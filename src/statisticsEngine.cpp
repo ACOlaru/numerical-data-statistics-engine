@@ -11,7 +11,8 @@ StatisticsEngine::StatisticsEngine(
       enabled_stats_(stats_to_compute),
       emaAlpha_(2.0 / (window_size + 1)) {}
 
-void StatisticsEngine::addPrice(double price) {
+void StatisticsEngine::addValue(const Entry& entry) {
+    double value = entry.value();
     std::lock_guard<std::mutex> lock(mtx_);
 
     bool needWindow =
@@ -27,12 +28,10 @@ void StatisticsEngine::addPrice(double price) {
 
     // --- Maintain sliding window ---
     if (needWindow) {
-        window_.push_back(price);
-        // std::cout<<price<<"in \n";
+        window_.push_back(value);
 
         if (window_.size() > window_size_) {
             leaving = window_.front();
-            // std::cout<<leaving<<" out \n";
             window_.pop_front();
             windowFull = true;
         }
@@ -40,7 +39,7 @@ void StatisticsEngine::addPrice(double price) {
 
     // --- Moving Average ---
     if (enabled_stats_.count(StatType::MovingAverage)) {
-        sum_ += price;
+        sum_ += value;
         if (windowFull) {
             sum_ -= leaving;
         } 
@@ -51,27 +50,27 @@ void StatisticsEngine::addPrice(double price) {
     // --- EMA ---
     if (enabled_stats_.count(StatType::EMA)) {
         if (!emaInitialized_) {
-            ema_ = price;
+            ema_ = value;
             emaInitialized_ = true;
         } else {
-            ema_ = emaAlpha_ * price + (1.0 - emaAlpha_) * ema_;
+            ema_ = emaAlpha_ * value + (1.0 - emaAlpha_) * ema_;
         }
         results_[static_cast<size_t>(StatType::EMA)] = ema_;
     }
 
     // --- Min / Max ---
     if (enabled_stats_.count(StatType::Min) || enabled_stats_.count(StatType::Max)) {
-        updateSlidingMinMax(price, windowFull, leaving);
+        updateSlidingMinMax(value, windowFull, leaving);
     }
 
-    // --- Volatility (all prices so far) ---
+    // --- Volatility for all prices ---
     if (enabled_stats_.count(StatType::Volatility)) {
         count_++;
-        double delta = price - mean_;
+        double delta = value - mean_;
         mean_ += delta / count_;
-        M2_ += delta * (price - mean_);
+        M2_ += delta * (value - mean_);
         results_[static_cast<size_t>(StatType::Volatility)] =
-            (count_ < 2) ? 0.0 : std::sqrt(M2_ / (count_ - 1)); // sample SD
+            (count_ < 2) ? 0.0 : std::sqrt(M2_ / (count_ - 1));
     }
 
     // --- Rolling Volatility (window only) ---
@@ -93,7 +92,7 @@ void StatisticsEngine::addPrice(double price) {
     if (enabled_stats_.count(StatType::ZScore) && window_.size() >= 2) {
         double ma = results_[static_cast<size_t>(StatType::MovingAverage)];
         double rv = results_[static_cast<size_t>(StatType::RollingVolatility)];
-        results_[static_cast<size_t>(StatType::ZScore)] = rv > 0.0 ? (price - ma) / rv : 0.0;
+        results_[static_cast<size_t>(StatType::ZScore)] = rv > 0.0 ? (value - ma) / rv : 0.0;
     }
 }
 

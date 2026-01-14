@@ -1,25 +1,30 @@
+#ifndef ENTRYQUEUE_H
+#define ENTRYQUEUE_H
+
 #include <queue>
 #include <mutex>
 #include <condition_variable>
+#include "Entry.h"
 
-class PriceQueue {
-    std::queue<double> q;
+class EntryQueue {
+private:
+    std::queue<Entry> q;
     std::mutex mtx;
     std::condition_variable cv;
     bool done = false;
 
 public:
-    void push(double p) {
+    void push(const Entry& e) {
         std::lock_guard<std::mutex> lock(mtx);
-        q.push(p);
+        q.push(e);
         cv.notify_one();
     }
 
-    bool pop(double &p) {
+    bool pop(Entry& e) {
         std::unique_lock<std::mutex> lock(mtx);
         cv.wait(lock, [&]{ return !q.empty() || done; });
         if (q.empty()) return false;
-        p = q.front();
+        e = q.front();
         q.pop();
         return true;
     }
@@ -31,6 +36,9 @@ public:
     }
 
     bool empty() {
+        std::lock_guard<std::mutex> lock(mtx);
         return q.empty();
     }
 };
+
+#endif
